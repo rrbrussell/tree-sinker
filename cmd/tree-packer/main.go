@@ -11,6 +11,7 @@ import (
 	"time"
 
 	arg "github.com/alexflint/go-arg"
+	toml "github.com/pelletier/go-toml/v2"
 )
 
 type args struct {
@@ -44,8 +45,18 @@ type config struct {
 func main() {
 	var args args
 	var cfg config
-	config := arg.Config{Program: "tree-packer"}
-	p, err := arg.NewParser(config, &args)
+	cfg.Checksum = []string{"blake3"}
+	cfg.Compression = "xz"
+	cfg.Htdocs = "/var/www/localhost/htdocs/portage_trees"
+	b, err := toml.Marshal(&cfg)
+	if err != nil {
+		log.Fatalf("Error marshalling the config: %v\n", err)
+	}
+	log.Println("Default configuration file contents:")
+	log.Println(string(b))
+
+	argpconfig := arg.Config{Program: "tree-packer"}
+	p, err := arg.NewParser(argpconfig, &args)
 	if err != nil {
 		log.Fatalf("Error in the arguments structure: %v\n", err)
 	}
