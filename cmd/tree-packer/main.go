@@ -1,9 +1,14 @@
 package main
 
 import (
+	"fmt"
 	_ "fmt"
 	"log"
 	"os"
+	"os/exec"
+	_ "path/filepath"
+	"runtime"
+	"time"
 
 	arg "github.com/alexflint/go-arg"
 )
@@ -30,13 +35,50 @@ func (args) Epilogue() string {
 		"https://github.com/rrbrussell/tree-sinker/."
 }
 
+type config struct {
+	Htdocs      string   `toml:"htdocs" comment:"The path to the webserver's htdocs directory. This directory must be writable by the portage user and readable by the webserver."`
+	Compression string   `toml:"compression" comment:"The compression method to use for the squashfs. Valid values are: gzip, xz, and zstd. The default is xz."`
+	Checksum    []string `toml:"checksum" comment:"The checksum methods to use for the squashfs. Valid values are: blake2b, blake3. The default is only blake3. Add blake2b if you are serving clients before version 0.5.0"`
+}
+
 func main() {
 	var args args
+	var cfg config
 	config := arg.Config{Program: "tree-packer"}
 	p, err := arg.NewParser(config, &args)
 	if err != nil {
 		log.Fatalf("Error in the arguments structure: %v\n", err)
 	}
 	p.MustParse(os.Args[1:])
-	log.Println("command line arguments parsed.")
+	log.Println("Command line arguments parsed.")
+	log.Println("Finding egencache...")
+	egencachePath, err := exec.LookPath("egencache")
+	if err != nil {
+		log.Printf("Error finding egencache: %v\n", err)
+		log.Fatal(EGENCACHE_NOT_FOUND_MESSAGE)
+	}
+	log.Println("Found egencache at:", egencachePath)
+	log.Println("Regenerating the metadata cache for the", args.RepositoryName,
+		"repository...")
+	log.Println("This may take a while.")
+	startTime := time.Now()
+	jobs_string := fmt.Sprintf("--jobs=%d", runtime.GOMAXPROCS(0))
+	egencacheCmd := exec.Command(egencachePath, "--update",
+		"--update-manifests", "--sign-manifests", "n", "--strict-manifests",
+		"y", jobs_string, "--repo="+args.RepositoryName)
+	err = egencacheCmd.Run()
+	if err != nil {
+		log.Fatalf("Error running egencache: %v\n", err)
+	}
+	endTime := time.Now()
+	elapsedTime := endTime.Sub(startTime)
+	log.Printf("Metadata cache regenerated in %v.", elapsedTime)
+
 }
+
+// The big pile of message strings that are used in the program.
+
+const EGENCACHE_NOT_FOUND_MESSAGE string = "egencache is required for " +
+	"tree-packer to work. If you are not on a Gentoo system, you can also " +
+	"install egencache from source by following the instructions at " +
+	"https://wiki.gentoo.org/wiki/Egencache"
