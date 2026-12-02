@@ -3,6 +3,3 @@ htdocs = "/var/www/localhost/htdocs/portage_trees"
 
 #The compression method to use for the squashfs. Valid values are: gzip, xz, and zstd. The default is xz.
 compression = "xz"
-
-#The checksum methods to use for the squashfs. Valid values are: blake2b, blake3. The default is only blake3. Add blake2b if you are serving clients before version 0.5.0
-checksum = ["blake3"]
