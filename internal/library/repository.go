@@ -1,0 +1,6 @@
+package library
+
+type StorageRepository struct {
+	RepositoryName string
+	Entries        []EntryMetadata
+}
