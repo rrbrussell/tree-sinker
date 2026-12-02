@@ -1,7 +1,6 @@
 package library
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -75,12 +74,8 @@ func (m *EntryMetadata) HashString() string {
 // All hashes are assumed to be 512 bits or 64 bytes long.
 //
 // The currently expected hash function is BLAKE2b.
-func (m *EntryMetadata) SetHash(hash []byte) error {
-	if len(hash) != 64 {
-		return errors.New("hash must be 64 bytes long")
-	}
+func (m *EntryMetadata) SetHash(hash []byte) {
 	copy(m.Hash[:], hash)
-	return nil
 }
 
 // Sets the timestamp for this entry from a integer number of seconds from

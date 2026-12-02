@@ -53,17 +53,21 @@ you want synchronized. The configuration file changes are the same. If you want
 
 ## Current status.
 
-Stage 2 of testing is now being worked on.
+A complete rewrite into golang is ongoing in the alternative_languages/golang
+branch. It is not currently useable but will significantly improve error
+handling and cleaning up the "htdocs" folder.
 
 ## Dependencies
 
-- [argparse](https://docs.python.org/3/library/argparse.html)
-- [configparser](https://docs.python.org/3/library/configparser.html)
-- [requests](https://requests.readthedocs.io/en/latest/)
-- [shutil](https://docs.python.org/3/library/shutil.html)
-- [subprocess](https://docs.python.org/3/library/subprocess.html)
-- [tempfile](https://docs.python.org/3/library/tempfile.html)
-- [urllib](https://docs.python.org/3/library/urllib.html)
+### Direct
+- Go 1.27.4 or later
+- [github.com/alexflint/go-arg v1.6.1](https://github.com/alexflint/go-arg/)
+- [github.com/pelletier/go-toml/v2 v2.4.3](https://github.com/pelletier/go-toml/v2)
+- [golang.org/x/crypto v0.59.0](https://golang.org/x/crypto)
+
+### Indirect
+- [github.com/alexflint/go-scalar v1.2.0](https://github.com/alexflint/go-scalar)
+- [golang.org/x/sys v0.50.0](https://golang.org/x/sys)
 
 ## Notes and Brain downloads
 
@@ -72,5 +76,4 @@ snippets or other ideas.
 
 ### Areas for improvement
 
-- The error handling definitely needs some work. Python is not the most
-ergonomic programming language to work with in my opinion.
+- The error handling definitely needs some work.

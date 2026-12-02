@@ -10,7 +10,6 @@ import (
 	"time"
 
 	arg "github.com/alexflint/go-arg"
-	toml "github.com/pelletier/go-toml/v2"
 	"github.com/rrbrussell/tree-sinker/internal/library"
 	"golang.org/x/crypto/blake2b"
 )
@@ -48,12 +47,14 @@ func main() {
 	var cfg config
 	cfg.Compression = "xz"
 	cfg.Htdocs = "/var/www/localhost/htdocs/portage_trees"
-	b, err := toml.Marshal(&cfg)
-	if err != nil {
-		log.Fatalf("Error marshalling the config: %v\n", err)
-	}
-	log.Println("Default configuration file contents:")
-	log.Println(string(b))
+	/*
+		b, err := toml.Marshal(&cfg)
+		if err != nil {
+			log.Fatalf("Error marshalling the config: %v\n", err)
+		}
+		//log.Println("Default configuration file contents:")
+		//log.Println(string(b))
+	*/
 
 	argpconfig := arg.Config{Program: "tree-packer"}
 	p, err := arg.NewParser(argpconfig, &args)
@@ -92,7 +93,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error creating temporary directory: %v\n", err)
 	}
-	// defer os.RemoveAll(tempdir)
+	defer os.RemoveAll(tempdir)
 	err = os.Chdir(tempdir)
 	if err != nil {
 		log.Fatalf("Error changing to temporary directory: %v\n", err)
@@ -137,7 +138,7 @@ func main() {
 		log.Fatalf("Error getting the squashfs file size: %v\n", err)
 	}
 	metadata.Size = squashfsFileInfo.Size()
-	blake2bHasher, err := blake2b.New256(nil)
+	blake2bHasher, err := blake2b.New512(nil)
 	if err != nil {
 		log.Fatalf("Error creating Blake2b hasher: %v\n", err)
 	}
@@ -145,7 +146,7 @@ func main() {
 	if err != nil || writenbytes != squashfsFileInfo.Size() {
 		log.Fatalf("Error hashing the squashfs file: %v\n", err)
 	}
-	metadata.SetHash(blake2bHasher.Sum(nil))
+	copy(metadata.Hash[:], blake2bHasher.Sum(nil))
 	checksumFileName := filepath.Join(tempdir, metadata.HashFileName())
 	checksumFile, err := os.OpenFile(checksumFileName,
 		os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_EXCL, 0644)
@@ -162,7 +163,7 @@ func main() {
 	// New in version 0.5.0: Update or create the metadata file for this
 	// repository.
 
-	log.Printf("Total execustion time: %v\n", time.Since(main_start_time))
+	log.Printf("Total execution time: %v\n", time.Since(main_start_time))
 }
 
 // The big pile of message strings that are used in the program.
