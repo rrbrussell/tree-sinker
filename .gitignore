@@ -8,10 +8,6 @@ tree_sinker.egg-info/
 .vscode/*
 */.wraplock
 
-tree-packer
-tree-sinker
-tree-sinker-config
-
 # Added by cargo
 
 /target
