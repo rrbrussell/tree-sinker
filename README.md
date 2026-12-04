@@ -57,6 +57,18 @@ A complete rewrite into golang is ongoing in the alternative_languages/golang
 branch. It is not currently useable but will significantly improve error
 handling and cleaning up the "htdocs" folder.
 
+### TODOS:
+The EntryMetadata structure was designed from the point of the tree-packer
+command without any consideration for repository management within
+the repository.
+It needs to be renamed to something like packerentry.
+
+tree-packer should hand this structure and the temporary directory name to a
+new item that manages the repository entries and their associated files.
+
+the repository entries manager should handle moving the file into its final
+location and updating the repository metadata accordingly.
+
 ## Dependencies
 
 ### Direct
