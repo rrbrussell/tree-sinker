@@ -6,10 +6,14 @@ import (
 	"time"
 )
 
-// Formating strings.
-const entryFileNameBaseFormat string = "%s@%s"
+/* Formating strings. */
+
+// The arguments are the repository name and the timestamp.
+const entryFileNameBaseFormat string = "%s@%x"
 const entryHashFileFormat string = "%s.blake2b"
-const entryHashFileContentFormat string = "BLAKE2B (%s) = %s\n"
+
+// The arguments are the squashfs file name and then the hash string.
+const entryHashFileContentFormat string = "%2s *%1s\n"
 const entrySquashfsFileFormat string = "%s.squashfs"
 
 // Metadata for an tree-sinker repository entry.

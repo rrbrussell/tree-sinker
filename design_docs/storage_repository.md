@@ -9,22 +9,31 @@ into a directory makes management difficult.
 ## What information do I need in the repositories management files?
 
 Mostly I need to keep track of the squashfs files, their sizes and checksums.
-The BSD format checksum lines looks likes a good basis for a basic statement
-format.
+The metadata files are binary files. Defined by the follwing
+[ABNF](https://en.wikipedia.org/wiki/Augmented_Backus%E2%80%93Naur_form) code.
 
-The format is `VERB (entry) = DATA` or `VERB = DATA`.
+    repository_metadata_file = magic_code format_version rmf_hash
+        repository_name_length repository_name_bytes number_of_entries
+        [entry_list] ; if number_of_entries is 0 then entry_list will not exist
+    entry_list = entry [entry]
+    entry = timestamp entry_hash entry_size
+    timestamp = 8OCTET ; 64 bit signed little endian integer
+    entry_hash = 64OCTET; 512 bit hash written as a big endian array of bytes
+    number_of_entries = 4OCTET ; 32 bit unsigned little endian integer
+    ; format
+    repository_name_length = 2OCTET; 16 bit unsigned little endian integer
+    repository_name_bytes = 1*OCTECT; the repository name in UTF-8 encoding
+    ; must be repository_name_length long.
+    rmf_hash = 64OCTET; 512 bit hash written as big endian array of bytes
+    ; This hash covers the entire file except for itself. Replace the hash
+    ; value with 64 null bytes when creating the hash.
+    format_version = %x01
+    magic_code = %x63ef759b;
 
-The recognized VERBs with entries are:
-- BLAKE2b: This verb requires a 128 character hex string as the DATA.
-- SIZE: This verb requires an integer which stores the size of the squashfs
-file.
+The magic_code is the last 4 bytes of the md5sum for the string
+"Tree-Sinker Repository Metadata File".
 
-The recognized VERBs without entries are:
-- LATEST: The most recently created entry in the repository.
-- REPOSITORY: The key prefix that identifies entries belonging to this
-repository.
-
-The entry verbs should be group by entry and the entries should be sorted in
+The entries should be sorted in
 decending, most recent first, order.
 
 ## Directory layout.
