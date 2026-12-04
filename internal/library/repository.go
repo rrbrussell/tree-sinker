@@ -2,7 +2,7 @@ package library
 
 type StorageRepository struct {
 	RepositoryName string
-	Entries        []EntryMetadata
+	Entries        []PackerEntry
 }
 
 const storageRepositoryFileNameBaseFormat string = "%s"

@@ -63,7 +63,7 @@ func main() {
 	}
 	p.MustParse(os.Args[1:])
 	log.Println("Command line arguments parsed.")
-	metadata := library.NewEntryMetadata(args.RepositoryName)
+	entry := library.NewEntry(args.RepositoryName)
 	log.Println("Finding egencache...")
 	egencachePath, err := exec.LookPath("egencache")
 	if err != nil {
@@ -106,13 +106,13 @@ func main() {
 		log.Fatalf("The path searched was: %v\n", os.Getenv("PATH"))
 	}
 	log.Println("Found mksquashfs at:", mksquashfsPath)
-	squashfsFileName := filepath.Join(tempdir, metadata.SquashfsFileName())
+	squashfsFileName := filepath.Join(tempdir, entry.SquashfsFileName())
 	log.Println("Creating the squashfs file", squashfsFileName, "...")
 	mksquashfsCmd := exec.Command(mksquashfsPath,
 		args.RepositoryPath, squashfsFileName,
 		"-e", ".git",
 		"-comp", cfg.Compression,
-		"-repro-time", fmt.Sprintf("%d", metadata.Timestamp.Unix()),
+		"-repro-time", fmt.Sprintf("%d", entry.Timestamp.Unix()),
 		"-all-root",
 		"-force-file-mode", "0644",
 		"-force-dir-mode", "0755",
@@ -137,7 +137,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error getting the squashfs file size: %v\n", err)
 	}
-	metadata.Size = squashfsFileInfo.Size()
+	entry.Size = squashfsFileInfo.Size()
 	blake2bHasher, err := blake2b.New512(nil)
 	if err != nil {
 		log.Fatalf("Error creating Blake2b hasher: %v\n", err)
@@ -146,8 +146,8 @@ func main() {
 	if err != nil || writenbytes != squashfsFileInfo.Size() {
 		log.Fatalf("Error hashing the squashfs file: %v\n", err)
 	}
-	copy(metadata.Hash[:], blake2bHasher.Sum(nil))
-	checksumFileName := filepath.Join(tempdir, metadata.HashFileName())
+	copy(entry.Hash[:], blake2bHasher.Sum(nil))
+	checksumFileName := filepath.Join(tempdir, entry.HashFileName())
 	checksumFile, err := os.OpenFile(checksumFileName,
 		os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_EXCL, 0644)
 	if err != nil {
@@ -158,7 +158,7 @@ func main() {
 	// checksum file.
 	// This is the BSD format for checksums.
 	// The GNU format is "checksum filename".
-	fmt.Fprint(checksumFile, metadata.HashFileContents())
+	fmt.Fprint(checksumFile, entry.HashFileContents())
 	log.Println("Checksum file created:", checksumFileName)
 	// New in version 0.5.0: Update or create the metadata file for this
 	// repository.

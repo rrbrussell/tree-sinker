@@ -17,7 +17,7 @@ const entryHashFileContentFormat string = "%2s *%1s\n"
 const entrySquashfsFileFormat string = "%s.squashfs"
 
 // Metadata for an tree-sinker repository entry.
-type EntryMetadata struct {
+type PackerEntry struct {
 	RepositoryName string
 	Timestamp      time.Time
 	Hash           [64]byte
@@ -27,9 +27,9 @@ type EntryMetadata struct {
 // Create a new entry with a known repository name.
 //
 // The timestamp is set to midnight UTC of the current day.
-func NewEntryMetadata(repositoryName string) *EntryMetadata {
+func NewEntry(repositoryName string) *PackerEntry {
 	temp_time := time.Now().UTC()
-	return &EntryMetadata{RepositoryName: repositoryName,
+	return &PackerEntry{RepositoryName: repositoryName,
 		Timestamp: time.Date(temp_time.Year(), temp_time.Month(),
 			temp_time.Day(), 0, 0, 0, 0, time.UTC)}
 }
@@ -37,12 +37,12 @@ func NewEntryMetadata(repositoryName string) *EntryMetadata {
 // Comparison function for sorting all entries in a repository.
 // This only checks the timestamps because the repository is responsible for
 // making sure that only entries from its repository are stored in themselves.
-func (m EntryMetadata) Compare(other EntryMetadata) int {
+func (m PackerEntry) Compare(other PackerEntry) int {
 	return m.Timestamp.Compare(other.Timestamp)
 }
 
 // Overload for github.com/google/go-cmp/cmp/Equal
-func (m EntryMetadata) Equal(other EntryMetadata) bool {
+func (m PackerEntry) Equal(other PackerEntry) bool {
 	if m.RepositoryName != other.RepositoryName {
 		return false
 	}
@@ -55,24 +55,24 @@ func (m EntryMetadata) Equal(other EntryMetadata) bool {
 	return m.Size == other.Size
 }
 
-func (m *EntryMetadata) fileNameBase() string {
+func (m *PackerEntry) fileNameBase() string {
 	return fmt.Sprintf(entryFileNameBaseFormat, m.RepositoryName,
 		m.Timestamp.Format(time.DateOnly))
 }
 
 // The bare file name for this entries blake2b checksum.
-func (m *EntryMetadata) HashFileName() string {
+func (m *PackerEntry) HashFileName() string {
 	return fmt.Sprintf(entryHashFileFormat, m.fileNameBase())
 }
 
 // This contents for this entries hash file
-func (m *EntryMetadata) HashFileContents() string {
+func (m *PackerEntry) HashFileContents() string {
 	return fmt.Sprintf(entryHashFileContentFormat,
 		m.SquashfsFileName(), m.HashString())
 }
 
 // This entries hash in lower case hexadecimal.
-func (m *EntryMetadata) HashString() string {
+func (m *PackerEntry) HashString() string {
 	var hexString strings.Builder
 	for _, b := range m.Hash {
 		fmt.Fprintf(&hexString, "%02x", b)
@@ -84,7 +84,7 @@ func (m *EntryMetadata) HashString() string {
 // All hashes are assumed to be 512 bits or 64 bytes long.
 //
 // The currently expected hash function is BLAKE2b.
-func (m *EntryMetadata) SetHash(hash []byte) {
+func (m *PackerEntry) SetHash(hash []byte) {
 	copy(m.Hash[:], hash)
 }
 
@@ -92,17 +92,11 @@ func (m *EntryMetadata) SetHash(hash []byte) {
 // the UNIX Epoch.
 //
 // All times are in UTC.
-func (m *EntryMetadata) SetTimestamp(unix_timestamp int64) {
+func (m *PackerEntry) SetTimestamp(unix_timestamp int64) {
 	m.Timestamp = time.Unix(unix_timestamp, 0).UTC()
 }
 
 // The bare file name for this entries squashfs data.
-func (m *EntryMetadata) SquashfsFileName() string {
+func (m *PackerEntry) SquashfsFileName() string {
 	return fmt.Sprintf(entrySquashfsFileFormat, m.fileNameBase())
-}
-
-// Metadata for a tree-sinker repository
-type RepositoryMetadata struct {
-	RepositoryName string
-	Entries        []EntryMetadata
 }
