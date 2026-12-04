@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// Formating strings.
+const entryFileNameBaseFormat string = "%s@%s"
+const entryHashFileFormat string = "%s.blake2b"
+const entryHashFileContentFormat string = "BLAKE2B (%s) = %s\n"
+const entrySquashfsFileFormat string = "%s.squashfs"
+
 // Metadata for an tree-sinker repository entry.
 type EntryMetadata struct {
 	RepositoryName string
@@ -46,18 +52,18 @@ func (m EntryMetadata) Equal(other EntryMetadata) bool {
 }
 
 func (m *EntryMetadata) fileNameBase() string {
-	return fmt.Sprintf("%s@%s", m.RepositoryName,
+	return fmt.Sprintf(entryFileNameBaseFormat, m.RepositoryName,
 		m.Timestamp.Format(time.DateOnly))
 }
 
 // The bare file name for this entries blake2b checksum.
 func (m *EntryMetadata) HashFileName() string {
-	return fmt.Sprintf("%s.blake2b", m.fileNameBase())
+	return fmt.Sprintf(entryHashFileFormat, m.fileNameBase())
 }
 
 // This contents for this entries hash file
 func (m *EntryMetadata) HashFileContents() string {
-	return fmt.Sprintf("BLAKE2B (%s) = %s\n",
+	return fmt.Sprintf(entryHashFileContentFormat,
 		m.SquashfsFileName(), m.HashString())
 }
 
@@ -88,7 +94,7 @@ func (m *EntryMetadata) SetTimestamp(unix_timestamp int64) {
 
 // The bare file name for this entries squashfs data.
 func (m *EntryMetadata) SquashfsFileName() string {
-	return fmt.Sprintf("%s.squashfs", m.fileNameBase())
+	return fmt.Sprintf(entrySquashfsFileFormat, m.fileNameBase())
 }
 
 // Metadata for a tree-sinker repository
