@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	arg "github.com/alexflint/go-arg"
@@ -46,7 +45,7 @@ func main() {
 	var args args
 	var cfg config
 	cfg.Compression = "xz"
-	cfg.Htdocs = "/var/www/localhost/htdocs/portage_trees"
+	cfg.Htdocs = "/var/lib/tree-sinker/public"
 	/*
 		b, err := toml.Marshal(&cfg)
 		if err != nil {
@@ -74,11 +73,8 @@ func main() {
 	log.Println("Regenerating the metadata cache for the", args.RepositoryName,
 		"repository...")
 	log.Println("This may take a while.")
-	jobs_string := fmt.Sprintf("--jobs=%d", runtime.GOMAXPROCS(0))
-	runtime.SetDefaultGOMAXPROCS()
 	egencacheCmd := exec.Command(egencachePath, "--update",
-		"--update-manifests", "--sign-manifests", "n", "--strict-manifests",
-		"y", jobs_string, "--repo="+args.RepositoryName)
+		"--repo="+args.RepositoryName)
 	startTime := time.Now()
 	_ = egencacheCmd
 	/* err = egencacheCmd.Run()

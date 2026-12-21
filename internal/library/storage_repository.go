@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/blake2b"
@@ -19,11 +20,40 @@ type RepositoryEntry struct {
 	FileSize  int64
 }
 
+/* Start RepositoryEntry Functions */
+
+// Compares two RepositoryEntry objects based on their timestamps.
+// Returns -1 if x is newer than y, 1 if x is older than y, and 0 if they are
+// equal.
+func (x RepositoryEntry) Compare(y RepositoryEntry) int {
+	if x.Timestamp > y.Timestamp {
+		return -1
+	}
+	if x.Timestamp < y.Timestamp {
+		return 1
+	}
+	return 0
+}
+
+// Converts a PackerEntry to a RepositoryEntry.
+// entry is the PackerEntry to be converted.
+// Returns the corresponding RepositoryEntry.
+func FromPackerEntry(entry PackerEntry) RepositoryEntry {
+	return RepositoryEntry{
+		Timestamp: entry.Timestamp.Unix(),
+		Hash:      entry.Hash,
+		FileSize:  entry.Size,
+	}
+}
+
+/* End RepositoryEntry Functions */
+
 type StorageRepository struct {
-	RepositoryName   string
-	MetadataFileHash [64]byte
-	Hasher           *hash.Hash
-	Entries          []RepositoryEntry
+	RepositoryRootPath string
+	RepositoryName     string
+	MetadataFileHash   [64]byte
+	Hasher             *hash.Hash
+	Entries            []RepositoryEntry
 }
 
 // Every storage repository has a metadata file named "Metadata".
@@ -35,6 +65,44 @@ const metadataFileMagic uint32 = 0x63ef759b
 // The version of the metadata file format.
 const metadataFileVersion uint8 = 0x01
 
+/* Start StorageRepository Functions */
+
+// Adds a new entry to the storage repository.
+// entry is the entry to be added to the repository.
+// tmpDir is the path to the temporary directory used for intermediate
+// storage.
+func AddEntry(storageRepository *StorageRepository, entry PackerEntry,
+	tmpDir string) error {
+	if os.MkdirAll(path.Join(storageRepository.RepositoryRootPath,
+		entry.Timestamp.Format("2006"), entry.Timestamp.Format("01")),
+		0o755) != nil {
+		return errors.New("failed to create storage directory")
+	}
+	if os.Rename(path.Join(tmpDir, entry.Timestamp.Format("2006"),
+		entry.Timestamp.Format("01"), entry.SquashfsFileName()),
+		path.Join(storageRepository.RepositoryRootPath,
+			entry.Timestamp.Format("2006"), entry.Timestamp.Format("01"),
+			entry.SquashfsFileName())) != nil {
+		return errors.New("failed to move squashfs file to storage directory")
+	}
+	if os.Rename(path.Join(tmpDir, entry.Timestamp.Format("2006"),
+		entry.Timestamp.Format("01"), entry.HashFileName()),
+		path.Join(storageRepository.RepositoryRootPath,
+			entry.Timestamp.Format("2006"), entry.Timestamp.Format("01"),
+			entry.HashFileName())) != nil {
+		return errors.New("failed to move hash file to storage directory")
+	}
+	tempEntry := FromPackerEntry(entry)
+	if storageRepository.Entries == nil {
+		storageRepository.Entries = make([]RepositoryEntry, 1)
+		storageRepository.Entries[0] = tempEntry
+	} else {
+		storageRepository.Entries = append(storageRepository.Entries, tempEntry)
+		slices.SortStableFunc(storageRepository.Entries, RepositoryEntry.Compare)
+	}
+	return nil
+}
+
 // Opens an existing storage repository.
 // repositoryRootPath is the path to the directory containing the repository's
 // `Metadata` file.
@@ -43,6 +111,7 @@ const metadataFileVersion uint8 = 0x01
 // expensive nature of that operation.
 func OpenStorageRepository(repositoryRootPath string) (*StorageRepository, error) {
 	var storageRepository StorageRepository
+	storageRepository.RepositoryRootPath = repositoryRootPath
 	repFile, err := os.Open(path.Join(repositoryRootPath,
 		StorageRepositoryFileName))
 	if err != nil {
@@ -111,6 +180,10 @@ func OpenStorageRepository(repositoryRootPath string) (*StorageRepository, error
 	if err != nil {
 		return nil, err
 	}
+	if numberOfEntries == 0 {
+		storageRepository.Entries = nil
+		return &storageRepository, nil
+	}
 	storageRepository.Entries = make([]RepositoryEntry, numberOfEntries)
 	for i := uint32(0); i < numberOfEntries; i++ {
 		var entry RepositoryEntry
@@ -118,7 +191,9 @@ func OpenStorageRepository(repositoryRootPath string) (*StorageRepository, error
 		if err != nil {
 			return nil, err
 		}
-		storageRepository.Entries[i] = entry
+		storageRepository.Entries = append(storageRepository.Entries[:i], entry)
 	}
 	return &storageRepository, nil
 }
+
+/* End StorageRepository Functions */
