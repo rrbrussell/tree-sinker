@@ -2,6 +2,7 @@ package library
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"hash"
@@ -9,6 +10,8 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/blake2b"
@@ -44,6 +47,87 @@ func FromPackerEntry(entry PackerEntry) RepositoryEntry {
 		Hash:      entry.Hash,
 		FileSize:  entry.Size,
 	}
+}
+
+// Verify the on disk data for the repository entry.
+// Returns true if the data is valid, false otherwise.
+//
+// This function will consume disk IO and CPU time.
+func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
+	tStamp := time.Unix(x.Timestamp, 0).UTC()
+	repo_name := path.Base(repository_root)
+	tempEntry := PackerEntry{RepositoryName: repo_name,
+		Timestamp: time.Unix(x.Timestamp, 0).UTC(),
+		Size:      x.FileSize,
+		Hash:      x.Hash,
+	}
+	dirPath := path.Join(repository_root, tStamp.Format("2006"),
+		tStamp.Format("01"))
+	file, err := os.Open(path.Join(dirPath, tempEntry.SquashfsFileName()))
+	if err != nil {
+		file.Close()
+		return false, err
+	}
+	// file will be reused for the hash file verification. It cannot be
+	// automatically closed.
+
+	fileInfo, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return false, err
+	}
+	if fileInfo.Size() != x.FileSize {
+		file.Close()
+		return false, nil
+	}
+
+	hasher, err := blake2b.New512(nil)
+	if err != nil {
+		file.Close()
+		return false, err
+	}
+
+	if _, err := io.Copy(hasher, file); err != nil {
+		file.Close()
+		return false, err
+	}
+	file.Close()
+
+	calculatedHash := hasher.Sum(nil)
+	if !slices.Equal(calculatedHash, x.Hash[:]) {
+		return false, nil
+	}
+
+	// The squashfs file is good.
+	// Next the hash file needs to be verified.
+
+	file, err = os.Open(path.Join(dirPath, tempEntry.HashFileName()))
+	if err != nil {
+		file.Close()
+		return false, err
+	}
+
+	hashFileInfo, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return false, err
+	}
+	if hashFileInfo.Size() > 4096 {
+		file.Close()
+		return false, errors.New("hash file is too large")
+	}
+	hashFileContents, err := io.ReadAll(file)
+	file.Close()
+	if err != nil {
+		return false, err
+	}
+	hashFileContents = bytes.TrimSpace(hashFileContents)
+	if !slices.Equal([]byte(strings.TrimSpace(tempEntry.HashFileContents())),
+		hashFileContents) {
+		return false,
+			errors.New("hash file contents do not match expected values.")
+	}
+	return true, nil
 }
 
 /* End RepositoryEntry Functions */
@@ -195,5 +279,22 @@ func OpenStorageRepository(repositoryRootPath string) (*StorageRepository, error
 	}
 	return &storageRepository, nil
 }
+
+// Verify checks that the repository's metadata and entries are consistent
+// and valid.
+func (x *StorageRepository) Verify() (bool, error) {
+	// Check that the repository name is not empty.
+	if x.RepositoryName == "" {
+		return false, errors.New("repository name is empty")
+	}
+	// Check that all entries have valid timestamps.
+	for _, entry := range x.Entries {
+		if entry.Timestamp <= 0 {
+			return false, errors.New("invalid timestamp in repository entry")
+		}
+	}
+	return true, nil
+}
+
 
 /* End StorageRepository Functions */

@@ -8,13 +8,13 @@ import (
 
 /* Formating strings. */
 
-// The arguments are the repository name and the timestamp.
-const entryFileNameBaseFormat string = "%s@%x"
-const entryHashFileFormat string = "%s.blake2b"
+// The arguments are the repository name and the timestamp formatted as a string.
+const entryFileNameBaseFormat string = "%s@%s"
+const entryHashFileNameFormat string = "%s.blake2b"
 
 // The arguments are the squashfs file name and then the hash string.
 const entryHashFileContentFormat string = "%2s *%1s\n"
-const entrySquashfsFileFormat string = "%s.squashfs"
+const entrySquashfsFileNameFormat string = "%s.squashfs"
 
 // Metadata for an tree-sinker repository entry.
 type PackerEntry struct {
@@ -62,7 +62,7 @@ func (m *PackerEntry) fileNameBase() string {
 
 // The bare file name for this entries blake2b checksum.
 func (m *PackerEntry) HashFileName() string {
-	return fmt.Sprintf(entryHashFileFormat, m.fileNameBase())
+	return fmt.Sprintf(entryHashFileNameFormat, m.fileNameBase())
 }
 
 // This contents for this entries hash file
@@ -98,5 +98,5 @@ func (m *PackerEntry) SetTimestamp(unix_timestamp int64) {
 
 // The bare file name for this entries squashfs data.
 func (m *PackerEntry) SquashfsFileName() string {
-	return fmt.Sprintf(entrySquashfsFileFormat, m.fileNameBase())
+	return fmt.Sprintf(entrySquashfsFileNameFormat, m.fileNameBase())
 }
