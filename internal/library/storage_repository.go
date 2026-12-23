@@ -7,10 +7,14 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"io/fs"
+	"log"
 	"os"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -65,7 +69,6 @@ func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
 		tStamp.Format("01"))
 	file, err := os.Open(path.Join(dirPath, tempEntry.SquashfsFileName()))
 	if err != nil {
-		file.Close()
 		return false, err
 	}
 	// file will be reused for the hash file verification. It cannot be
@@ -78,7 +81,7 @@ func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
 	}
 	if fileInfo.Size() != x.FileSize {
 		file.Close()
-		return false, nil
+		return false, ErrSquashfsFileSizeMismatch
 	}
 
 	hasher, err := blake2b.New512(nil)
@@ -95,7 +98,7 @@ func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
 
 	calculatedHash := hasher.Sum(nil)
 	if !slices.Equal(calculatedHash, x.Hash[:]) {
-		return false, nil
+		return false, ErrSquashfsHashMismatch
 	}
 
 	// The squashfs file is good.
@@ -103,7 +106,6 @@ func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
 
 	file, err = os.Open(path.Join(dirPath, tempEntry.HashFileName()))
 	if err != nil {
-		file.Close()
 		return false, err
 	}
 
@@ -114,7 +116,7 @@ func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
 	}
 	if hashFileInfo.Size() > 4096 {
 		file.Close()
-		return false, errors.New("hash file is too large")
+		return false, ErrHashFileTooLarge
 	}
 	hashFileContents, err := io.ReadAll(file)
 	file.Close()
@@ -124,8 +126,7 @@ func (x RepositoryEntry) Verify(repository_root string) (bool, error) {
 	hashFileContents = bytes.TrimSpace(hashFileContents)
 	if !slices.Equal([]byte(strings.TrimSpace(tempEntry.HashFileContents())),
 		hashFileContents) {
-		return false,
-			errors.New("hash file contents do not match expected values.")
+		return false, ErrHashFileContentsMismatch
 	}
 	return true, nil
 }
@@ -275,7 +276,7 @@ func OpenStorageRepository(repositoryRootPath string) (*StorageRepository, error
 		if err != nil {
 			return nil, err
 		}
-		storageRepository.Entries = append(storageRepository.Entries[:i], entry)
+		storageRepository.Entries[i] = entry
 	}
 	return &storageRepository, nil
 }
@@ -287,14 +288,68 @@ func (x *StorageRepository) Verify() (bool, error) {
 	if x.RepositoryName == "" {
 		return false, errors.New("repository name is empty")
 	}
-	// Check that all entries have valid timestamps.
+
+	semaphore := make(chan int, runtime.GOMAXPROCS(0))
+	failures := make(chan failedVerification, len(x.Entries))
+	var waitGroup sync.WaitGroup
 	for _, entry := range x.Entries {
-		if entry.Timestamp <= 0 {
-			return false, errors.New("invalid timestamp in repository entry")
+		waitGroup.Add(1)
+		go verifyHelper(x.RepositoryRootPath, entry, semaphore,
+			failures, &waitGroup)
+	}
+	waitGroup.Wait()
+	close(failures)
+	failed := false
+	for t := range failures {
+		failed = true
+		date := time.Unix(t.Timestamp, 0).UTC().Format(time.DateOnly)
+		log.Printf("Entry dated: %s failed verification.\n", date)
+		// Why did it fail verification?
+		if t.err != nil {
+			// There was an error processing the entry's files.
+			switch {
+			case errors.Is(t.err, fs.ErrNotExist):
+				log.Printf("Entry file is missing: %v\n", t.err)
+			case errors.Is(t.err, fs.ErrPermission):
+				log.Printf("Entry file permission denied: %v\n", t.err)
+			case errors.Is(t.err, fs.ErrInvalid):
+				log.Printf("Entry file is invalid: %v\n", t.err)
+			case errors.Is(t.err, io.EOF):
+				log.Printf("Entry file ended unexpectedly: %v\n", t.err)
+			case errors.Is(t.err, ErrSquashfsFileSizeMismatch):
+				log.Printf("Entry squashfs file size does not match metadata.\n")
+			case errors.Is(t.err, ErrSquashfsHashMismatch):
+				log.Printf("Entry squashfs file hash does not match metadata.\n")
+			case errors.Is(t.err, ErrHashFileTooLarge):
+				log.Printf("Entry hash file is too large.\n")
+			case errors.Is(t.err, ErrHashFileContentsMismatch):
+				log.Printf("Entry hash file contents do not match metadata.\n")
+			default:
+				log.Printf("Entry verification failed: %v\n", t.err)
+			}
 		}
 	}
-	return true, nil
+	return !failed, nil
 }
 
+type failedVerification struct {
+	Timestamp int64
+	err       error
+}
+
+func verifyHelper(repositoryRootPath string, entry RepositoryEntry,
+	semaphore chan int, failures chan failedVerification,
+	waitGroup *sync.WaitGroup) {
+	semaphore <- 1
+	ok, err := entry.Verify(repositoryRootPath)
+	if !ok || err != nil {
+		failures <- failedVerification{
+			Timestamp: entry.Timestamp,
+			err:       err,
+		}
+	}
+	<-semaphore
+	waitGroup.Done()
+}
 
 /* End StorageRepository Functions */
