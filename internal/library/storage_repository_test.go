@@ -1,6 +1,8 @@
 package library_test
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"io/fs"
 	"os"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rrbrussell/tree-sinker/internal/library"
+	"golang.org/x/crypto/blake2b"
 )
 
 func TestTheTestsBuild(t *testing.T) {
@@ -77,5 +80,50 @@ func TestStorageRepositoryVerifyReturnsFalseForFailure(t *testing.T) {
 	}
 	if valid {
 		t.Fatal("Verify returned valid for missing entry files")
+	}
+}
+
+func TestCreateStorageRepository(t *testing.T) {
+	repositoryRoot := filepath.Join(t.TempDir(), "repository")
+
+	repository, err := library.CreateStorageRepository(repositoryRoot, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repository.RepositoryRootPath != repositoryRoot {
+		t.Fatalf("RepositoryRootPath = %q, want %q",
+			repository.RepositoryRootPath, repositoryRoot)
+	}
+	if repository.RepositoryName != "test" {
+		t.Fatalf("RepositoryName = %q, want test", repository.RepositoryName)
+	}
+
+	metadata, err := os.ReadFile(filepath.Join(repositoryRoot,
+		library.StorageRepositoryFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(metadata) < 64+4+1+2+4 {
+		t.Fatalf("Metadata file is too short: %d bytes", len(metadata))
+	}
+
+	hasher, err := blake2b.New512(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hasher.Write(metadata[64:]); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(metadata[:64], hasher.Sum(nil)) {
+		t.Fatal("Metadata hash does not cover Metadata contents")
+	}
+
+	var magic uint32
+	if err := binary.Read(bytes.NewReader(metadata[64:]), binary.LittleEndian,
+		&magic); err != nil {
+		t.Fatal(err)
+	}
+	if magic != 0x63ef759b {
+		t.Fatalf("Metadata magic = %#x, want %#x", magic, 0x63ef759b)
 	}
 }

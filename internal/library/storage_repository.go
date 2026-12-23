@@ -152,6 +152,106 @@ const metadataFileVersion uint8 = 0x01
 
 /* Start StorageRepository Functions */
 
+// Creates a new storage repository and its initial Metadata file.
+func CreateStorageRepository(repositoryRootPath string,
+	repositoryName string) (*StorageRepository, error) {
+	if repositoryName == "" {
+		return nil, errors.New("repository name is empty")
+	}
+	if !utf8.ValidString(repositoryName) {
+		return nil, errors.New("repository names must be valid UTF-8 strings")
+	}
+	if len(repositoryName) > int(^uint16(0)) {
+		return nil, errors.New("repository name is too long")
+	}
+
+	if err := os.MkdirAll(repositoryRootPath, 0o755); err != nil {
+		return nil, err
+	}
+
+	metadataPath := path.Join(repositoryRootPath, StorageRepositoryFileName)
+	if _, err := os.Lstat(metadataPath); err == nil {
+		return nil, errors.New("storage repository metadata file already exists")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+
+	var metadata bytes.Buffer
+	if err := binary.Write(&metadata, binary.LittleEndian,
+		metadataFileMagic); err != nil {
+		return nil, err
+	}
+	if err := metadata.WriteByte(metadataFileVersion); err != nil {
+		return nil, err
+	}
+	if err := binary.Write(&metadata, binary.LittleEndian,
+		uint16(len(repositoryName))); err != nil {
+		return nil, err
+	}
+	if _, err := metadata.WriteString(repositoryName); err != nil {
+		return nil, err
+	}
+	if err := binary.Write(&metadata, binary.LittleEndian, uint32(0)); err != nil {
+		return nil, err
+	}
+
+	hasher, err := blake2b.New512(nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := hasher.Write(metadata.Bytes()); err != nil {
+		return nil, err
+	}
+	metadataHash := hasher.Sum(nil)
+
+	tempFile, err := os.CreateTemp(repositoryRootPath, ".Metadata-*")
+	if err != nil {
+		return nil, err
+	}
+	tempPath := tempFile.Name()
+	removeTemp := true
+	defer func() {
+		if removeTemp {
+			os.Remove(tempPath)
+		}
+	}()
+
+	if _, err := tempFile.Write(metadataHash); err != nil {
+		tempFile.Close()
+		return nil, err
+	}
+	if _, err := tempFile.Write(metadata.Bytes()); err != nil {
+		tempFile.Close()
+		return nil, err
+	}
+	if err := tempFile.Sync(); err != nil {
+		tempFile.Close()
+		return nil, err
+	}
+	if err := tempFile.Close(); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(tempPath, metadataPath); err != nil {
+		return nil, err
+	}
+	removeTemp = false
+
+	repositoryHasher, err := blake2b.New512(nil)
+	if err != nil {
+		return nil, err
+	}
+	var storedHash [64]byte
+	copy(storedHash[:], metadataHash)
+	storageRepository := &StorageRepository{
+		RepositoryRootPath: repositoryRootPath,
+		RepositoryName:     repositoryName,
+		MetadataFileHash:   storedHash,
+		Hasher:             &repositoryHasher,
+		Entries:            nil,
+	}
+	return storageRepository, nil
+}
+
 // Adds a new entry to the storage repository.
 // entry is the entry to be added to the repository.
 // tmpDir is the path to the temporary directory used for intermediate
