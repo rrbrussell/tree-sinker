@@ -127,3 +127,41 @@ func TestCreateStorageRepository(t *testing.T) {
 		t.Fatalf("Metadata magic = %#x, want %#x", magic, 0x63ef759b)
 	}
 }
+
+func TestCreateStorageRepositoryErrors(t *testing.T) {
+	t.Run("empty repository name", func(t *testing.T) {
+		_, err := library.CreateStorageRepository(t.TempDir(), "")
+		if !errors.Is(err, library.ErrEmptyRepositoryName) {
+			t.Fatalf("CreateStorageRepository error = %v, want ErrEmptyRepositoryName", err)
+		}
+	})
+
+	t.Run("invalid UTF-8 repository name", func(t *testing.T) {
+		_, err := library.CreateStorageRepository(t.TempDir(), string([]byte{0xff}))
+		if !errors.Is(err, library.ErrInvalidRepositoryName) {
+			t.Fatalf("CreateStorageRepository error = %v, want ErrInvalidRepositoryName", err)
+		}
+	})
+
+	t.Run("repository name too long", func(t *testing.T) {
+		_, err := library.CreateStorageRepository(t.TempDir(),
+			string(bytes.Repeat([]byte("a"), int(^uint16(0))+1)))
+		if !errors.Is(err, library.ErrRepositoryNameTooLong) {
+			t.Fatalf("CreateStorageRepository error = %v, want ErrRepositoryNameTooLong", err)
+		}
+	})
+
+	t.Run("metadata file already exists", func(t *testing.T) {
+		repositoryRoot := t.TempDir()
+		metadataPath := filepath.Join(repositoryRoot,
+			library.StorageRepositoryFileName)
+		if err := os.WriteFile(metadataPath, []byte("existing"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := library.CreateStorageRepository(repositoryRoot, "test")
+		if !errors.Is(err, library.ErrMetadataFileExists) {
+			t.Fatalf("CreateStorageRepository error = %v, want ErrMetadataFileExists", err)
+		}
+	})
+}

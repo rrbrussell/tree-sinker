@@ -156,13 +156,13 @@ const metadataFileVersion uint8 = 0x01
 func CreateStorageRepository(repositoryRootPath string,
 	repositoryName string) (*StorageRepository, error) {
 	if repositoryName == "" {
-		return nil, errors.New("repository name is empty")
+		return nil, ErrEmptyRepositoryName
 	}
 	if !utf8.ValidString(repositoryName) {
-		return nil, errors.New("repository names must be valid UTF-8 strings")
+		return nil, ErrInvalidRepositoryName
 	}
 	if len(repositoryName) > int(^uint16(0)) {
-		return nil, errors.New("repository name is too long")
+		return nil, ErrRepositoryNameTooLong
 	}
 
 	if err := os.MkdirAll(repositoryRootPath, 0o755); err != nil {
@@ -171,7 +171,7 @@ func CreateStorageRepository(repositoryRootPath string,
 
 	metadataPath := path.Join(repositoryRootPath, StorageRepositoryFileName)
 	if _, err := os.Lstat(metadataPath); err == nil {
-		return nil, errors.New("storage repository metadata file already exists")
+		return nil, ErrMetadataFileExists
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
